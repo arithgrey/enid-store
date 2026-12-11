@@ -3,6 +3,7 @@ import logging
 from django.db.models.signals import post_migrate, post_save
 from django.dispatch import receiver
 from products.models import Product
+from enid.sequences import sync_id_sequences
 from django.utils.text import slugify
 from categories.models import Category
 from product_group.models import ProductGroup
@@ -58,7 +59,9 @@ def create_products(sender, **kwargs):
             product = Product.objects.create(**item)                
             print(f"Producto creado: {product.name}")           
             list_product.append(product)
-                
+
+    sync_id_sequences(Product)
+
     images = ImagesLoader()
     images.load_products_images(list_product)
 
