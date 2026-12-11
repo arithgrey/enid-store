@@ -36,7 +36,7 @@ class SeedPaymentMethodsTest(TestCase):
 
         field = ProductSerializer().fields['payment_methods']
         for slug in EXPECTED:
-            self.assertEqual(field.to_internal_value(slug).slug, slug)
+            self.assertEqual([m.slug for m in field.to_internal_value([slug])], [slug])
 
     def test_crear_metodo_nuevo_tras_seed_no_choca_con_la_pk(self):
         seed_payment_methods()

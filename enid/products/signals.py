@@ -2,7 +2,8 @@ import os
 import logging
 from django.db.models.signals import post_migrate, post_save
 from django.dispatch import receiver
-from products.models import Product
+from products.models import PaymentMethod, Product
+from products.payment_methods import PAYMENT_METHODS
 from enid.sequences import sync_id_sequences
 from django.utils.text import slugify
 from categories.models import Category
@@ -64,6 +65,24 @@ def create_products(sender, **kwargs):
 
     images = ImagesLoader()
     images.load_products_images(list_product)
+
+def seed_payment_methods(**kwargs):
+    """Garantiza los PaymentMethod base. Idempotente: get_or_create por slug.
+
+    Por qué: la migración 0003 solo siembra una vez; un entorno con la tabla
+    vacía (p. ej. VPS) rechaza slugs válidos en ProductSerializer.
+    """
+    for slug, name in PAYMENT_METHODS:
+        PaymentMethod.objects.get_or_create(slug=slug, defaults={'name': name})
+    sync_id_sequences(PaymentMethod)
+
+
+@receiver(post_migrate)
+def _seed_payment_methods_on_migrate(sender, **kwargs):
+    if sender.name != 'products':
+        return
+    seed_payment_methods()
+
 
 # ---------------------------------------------------------------------------
 # Máquina de certificación: promoción automática published -> candidate
