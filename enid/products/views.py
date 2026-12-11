@@ -8,6 +8,7 @@ from django.db import transaction
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from order.models import Order
+from order.delivery_dates import validate_delivery_dates
 from address.models import Address
 from item_order.models import ItemOrder
 from revenue.constants import RECIBIDOS
@@ -226,6 +227,14 @@ class ProductVuewSet(viewsets.ModelViewSet):
                 return Response({'error': 'Producto inexistente'}, status=400)
             resolved.append((product, it.get('quantity', 1), it.get('price')))
 
+        delivery_date = request.data.get('delivery_date') or None
+        delivery_date_end = request.data.get('delivery_date_end') or None
+        date_errors = validate_delivery_dates(
+            [product.id for product, _, _ in resolved], delivery_date, delivery_date_end
+        )
+        if date_errors:
+            return Response(date_errors, status=400)
+
         with transaction.atomic():
             if shipping_address is not None:
                 shipping_address.save()
@@ -235,6 +244,8 @@ class ProductVuewSet(viewsets.ModelViewSet):
                 sale_date=sale_date,
                 user=user,
                 shipping_address=shipping_address,
+                delivery_date=delivery_date,
+                delivery_date_end=delivery_date_end,
             )
             for product, quantity, price in resolved:
                 ItemOrder.objects.create(

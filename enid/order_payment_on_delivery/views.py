@@ -7,6 +7,7 @@ from user.serializers.user_simple_validator import UserSimpleValidatorSerializer
 from address.serializers.address_simple_validator_serializers import AddressSimpleValidatorSerializer
 from .serializers import SourceValidatorSerializer
 from order.models import Order
+from order.delivery_dates import validate_delivery_dates
 from address.models import Address
 from products.models import Product
 from item_order.models import ItemOrder
@@ -61,53 +62,10 @@ class OrderPaymentOnDeliveryViewSet(viewsets.ModelViewSet):
             return Response(ErrorResponse.handle_exception(e), status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     def _validate_delivery_dates(self, data):
-        from products.models import Product as ProductModel
-        products_data = data.get('products', [])
-
-        requires_scheduling = False
-        has_service = False
-
-        for p_data in products_data:
-            try:
-                product = ProductModel.objects.get(id=p_data.get('id'))
-                if product.allows_scheduled_delivery:
-                    requires_scheduling = True
-                    if product.is_service:
-                        has_service = True
-            except ProductModel.DoesNotExist:
-                pass
-
-        if not requires_scheduling:
-            return None
-
-        delivery_date = data.get('delivery_date')
-        delivery_date_end = data.get('delivery_date_end')
-
-        if not delivery_date:
-            return {'delivery_date': 'Este campo es requerido para productos con agendamiento de entrega.'}
-
-        if has_service and not delivery_date_end:
-            return {'delivery_date_end': 'Este campo es requerido para servicios con rango de fechas.'}
-
-        if has_service and delivery_date_end:
-            from datetime import datetime
-            try:
-                start = datetime.strptime(delivery_date, '%Y-%m-%d').date()
-                end = datetime.strptime(delivery_date_end, '%Y-%m-%d').date()
-                if end < start:
-                    return {'delivery_date_end': 'La fecha de fin debe ser mayor o igual a la fecha de inicio.'}
-            except ValueError:
-                return {'delivery_date': 'Formato de fecha inválido. Use YYYY-MM-DD.'}
-
-        # Validate date format for single mode too
-        if not has_service:
-            from datetime import datetime
-            try:
-                datetime.strptime(delivery_date, '%Y-%m-%d')
-            except ValueError:
-                return {'delivery_date': 'Formato de fecha inválido. Use YYYY-MM-DD.'}
-
-        return None
+        product_ids = [p.get('id') for p in data.get('products', [])]
+        return validate_delivery_dates(
+            product_ids, data.get('delivery_date'), data.get('delivery_date_end')
+        )
 
     @transaction.atomic
     def create_order_instance(self, address, user, source='', delivery_date=None, delivery_date_end=None):
